@@ -16,15 +16,13 @@ interface ChatSectionProps {
 export function ChatSection({ sessionId, apiKey }: ChatSectionProps) {
   const [history, setHistory] = useState<ChatMessage[]>([]);
   const [message, setMessage] = useState('');
-  const scrollRef = useRef<HTMLDivElement>(null);
-  
+  const bottomRef = useRef<HTMLDivElement>(null);
+
   const chatMutation = useSendChatMessage();
 
-  // Scroll to bottom when history changes
+  // Прокрутка вниз при новом сообщении
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [history, chatMutation.isPending]);
 
   const handleSend = (e?: React.FormEvent) => {
@@ -33,44 +31,45 @@ export function ChatSection({ sessionId, apiKey }: ChatSectionProps) {
 
     const userMessage: ChatMessage = {
       role: ChatMessageRole.user,
-      content: message.trim()
+      content: message.trim(),
     };
 
-    // Optimistically add user message
     const currentHistory = [...history];
     setHistory([...currentHistory, userMessage]);
     setMessage('');
 
     chatMutation.mutate(
-      { 
-        data: { 
-          sessionId, 
-          message: userMessage.content, 
+      {
+        data: {
+          sessionId,
+          message: userMessage.content,
           history: currentHistory,
-          apiKey 
-        } 
+          apiKey,
+        },
       },
       {
         onSuccess: (data) => {
-          setHistory(prev => [
-            ...prev, 
-            { role: ChatMessageRole.assistant, content: data.reply }
+          setHistory((prev) => [
+            ...prev,
+            { role: ChatMessageRole.assistant, content: data.reply },
           ]);
         },
         onError: () => {
-          // On error, we could remove the user message or show an error
-          // For simplicity, we append an error message from assistant
-          setHistory(prev => [
+          setHistory((prev) => [
             ...prev,
-            { role: ChatMessageRole.assistant, content: "ОШИБКА: Ошибка связи с агентом. Попробуйте еще раз." }
+            {
+              role: ChatMessageRole.assistant,
+              content: 'ОШИБКА: Ошибка связи с агентом. Попробуйте ещё раз.',
+            },
           ]);
-        }
+        },
       }
     );
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto mt-16 flex flex-col h-[600px] border border-border/50 bg-card/30 rounded-xl overflow-hidden backdrop-blur-md shadow-2xl">
+    <div className="w-full max-w-5xl mx-auto mt-16 flex flex-col border border-border/50 bg-card/30 rounded-xl overflow-hidden backdrop-blur-md shadow-2xl">
+      {/* Header */}
       <div className="p-4 border-b border-border/50 bg-card/80 flex items-center gap-3">
         <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
         <h3 className="font-mono font-bold text-sm tracking-widest text-foreground">
@@ -78,19 +77,20 @@ export function ChatSection({ sessionId, apiKey }: ChatSectionProps) {
         </h3>
       </div>
 
-      <ScrollArea className="flex-1 p-4" ref={scrollRef}>
+      {/* Messages */}
+      <ScrollArea className="h-[520px] p-4">
         <div className="space-y-6 max-w-3xl mx-auto pb-4">
           {history.length === 0 && (
             <div className="text-center text-muted-foreground/60 my-10 font-mono text-sm">
               <Bot className="w-12 h-12 mx-auto mb-4 opacity-20" />
               <p>Задайте дополнительные вопросы по результатам аудита.</p>
-              <p className="mt-2 text-xs">Пример: "Как именно внедрить агента продаж?"</p>
+              <p className="mt-2 text-xs">Пример: «Как именно внедрить агента продаж?»</p>
             </div>
           )}
 
           {history.map((msg, idx) => (
-            <div 
-              key={idx} 
+            <div
+              key={idx}
               className={`flex gap-4 ${msg.role === ChatMessageRole.user ? 'justify-end' : 'justify-start'}`}
             >
               {msg.role === ChatMessageRole.assistant && (
@@ -98,11 +98,11 @@ export function ChatSection({ sessionId, apiKey }: ChatSectionProps) {
                   <Bot className="w-5 h-5 text-primary" />
                 </div>
               )}
-              
-              <div 
+
+              <div
                 className={`max-w-[85%] rounded-lg px-5 py-4 ${
-                  msg.role === ChatMessageRole.user 
-                    ? 'bg-secondary border border-border/50 text-foreground' 
+                  msg.role === ChatMessageRole.user
+                    ? 'bg-secondary border border-border/50 text-foreground'
                     : 'bg-card border border-border shadow-md text-foreground'
                 }`}
               >
@@ -137,29 +137,32 @@ export function ChatSection({ sessionId, apiKey }: ChatSectionProps) {
               </div>
             </div>
           )}
+
+          {/* Маркер для авто-скролла */}
+          <div ref={bottomRef} />
         </div>
       </ScrollArea>
 
+      {/* Input */}
       <div className="p-4 border-t border-border/50 bg-card/80">
-        <form 
-          onSubmit={handleSend} 
+        <form
+          onSubmit={handleSend}
           className="max-w-3xl mx-auto relative flex items-center"
         >
           <Input
             type="text"
-            placeholder="Введите запрос..."
+            placeholder="Введите вопрос по результатам анализа..."
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             disabled={chatMutation.isPending}
             className="h-14 pl-4 pr-16 bg-background border-input focus-visible:ring-primary font-sans"
-            data-testid="input-chat"
+            autoComplete="off"
           />
-          <Button 
-            type="submit" 
+          <Button
+            type="submit"
             size="icon"
             disabled={!message.trim() || chatMutation.isPending}
             className="absolute right-2 top-2 bottom-2 h-10 w-10 shrink-0"
-            data-testid="button-send-chat"
           >
             {chatMutation.isPending ? (
               <Loader2 className="w-5 h-5 animate-spin" />
