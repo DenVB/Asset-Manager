@@ -3,13 +3,19 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: AI Website Auditor API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: audit
+    description: Website auditing and AI agent recommendations
+  - name: chat
+    description: Contextual AI chat after analysis
+  - name: config
+    description: App configuration
 paths:
   /healthz:
     get:
@@ -24,6 +30,79 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /config:
+    get:
+      operationId: getConfig
+      tags: [config]
+      summary: Get app configuration
+      description: Returns whether an API key is pre-configured on the server
+      responses:
+        "200":
+          description: Configuration status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfig"
+
+  /analyze:
+    post:
+      operationId: analyzeWebsite
+      tags: [audit]
+      summary: Analyze a website
+      description: Scrapes the website, extracts text, and returns AI analysis with agent recommendations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeInput"
+      responses:
+        "200":
+          description: Analysis result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /chat:
+    post:
+      operationId: sendChatMessage
+      tags: [chat]
+      summary: Send a chat message
+      description: Sends a follow-up question using the analysis context. Returns streaming SSE response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatInput"
+      responses:
+        "200":
+          description: Chat reply
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +113,133 @@ components:
       required:
         - status
 
+    AppConfig:
+      type: object
+      properties:
+        hasApiKey:
+          type: boolean
+        model:
+          type: string
+      required:
+        - hasApiKey
+        - model
+
+    AnalyzeInput:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          description: Website URL to analyze
+        apiKey:
+          type: ["string", "null"]
+          description: Optional API key if not configured on server
+
+    AgentRecommendation:
+      type: object
+      required:
+        - name
+        - description
+        - implementation
+        - benefit
+        - score
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        implementation:
+          type: string
+        benefit:
+          type: string
+        score:
+          type: integer
+          minimum: 1
+          maximum: 10
+
+    AnalysisResult:
+      type: object
+      required:
+        - company
+        - business
+        - services
+        - audience
+        - problems
+        - automation
+        - agents
+        - sessionId
+      properties:
+        company:
+          type: string
+        business:
+          type: string
+        services:
+          type: array
+          items:
+            type: string
+        audience:
+          type: string
+        problems:
+          type: array
+          items:
+            type: string
+        automation:
+          type: array
+          items:
+            type: string
+        agents:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentRecommendation"
+        sessionId:
+          type: string
+          description: Session ID for follow-up chat
+
+    ChatMessage:
+      type: object
+      required:
+        - role
+        - content
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+
+    ChatInput:
+      type: object
+      required:
+        - sessionId
+        - message
+        - history
+      properties:
+        sessionId:
+          type: string
+        message:
+          type: string
+          maxLength: 2000
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        apiKey:
+          type: ["string", "null"]
+          description: Optional API key if not configured on server
+
+    ChatResponse:
+      type: object
+      required:
+        - reply
+      properties:
+        reply:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string

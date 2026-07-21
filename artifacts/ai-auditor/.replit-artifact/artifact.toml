@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/"
+title = "AI Website Auditor"
+version = "1.0.0"
+id = "artifacts/ai-auditor"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24056
+
+[services.development]
+run = "pnpm --filter @workspace/ai-auditor run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/ai-auditor", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/ai-auditor/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24056"
+BASE_PATH = "/"
