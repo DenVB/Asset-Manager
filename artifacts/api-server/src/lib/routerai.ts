@@ -1,45 +1,18 @@
-import axios from "axios";
+import OpenAI from "openai";
 import { logger } from "./logger";
 
 const BASE_URL = process.env.ROUTERAI_BASE_URL ?? "https://routerai.ru/api/v1";
-const DEFAULT_MODEL = process.env.ROUTERAI_MODEL ?? "gpt-4o";
+const DEFAULT_MODEL = process.env.ROUTERAI_MODEL ?? "openai/gpt-4o";
 
 // ──────────────────────────────────────────
-// HTTP client
+// Client factory
 // ──────────────────────────────────────────
 
-type ChatMessage = { role: "user" | "assistant" | "system"; content: string };
-
-interface CompletionRequest {
-  model: string;
-  messages: ChatMessage[];
-  temperature?: number;
-  max_tokens?: number;
-  response_format?: { type: "json_object" | "text" };
-}
-
-interface CompletionResponse {
-  choices: Array<{
-    message: { content: string | null };
-  }>;
-}
-
-async function chatCompletion(
-  apiKey: string,
-  params: CompletionRequest,
-): Promise<string> {
-  const response = await axios.post<CompletionResponse>(
-    `${BASE_URL}/chat/completions`,
-    params,
-    {
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      timeout: 60_000,
-    },
-  );
-  return response.data.choices[0]?.message?.content ?? "";
+function getClient(apiKey: string): OpenAI {
+  return new OpenAI({
+    apiKey,
+    baseURL: BASE_URL,
+  });
 }
 
 // ──────────────────────────────────────────
@@ -112,13 +85,14 @@ export async function analyzeWebsite(
   url: string,
   apiKey: string,
 ): Promise<{ ok: true; result: AnalysisResult; raw: string } | { ok: false; error: string }> {
+  const client = getClient(apiKey);
   const model = process.env.ROUTERAI_MODEL ?? DEFAULT_MODEL;
   const userMessage = `URL сайта: ${url}\n\nИзвлечённый текст страницы:\n\n${extractedText}`;
 
   let responseText: string;
 
   try {
-    responseText = await chatCompletion(apiKey, {
+    const completion = await client.chat.completions.create({
       model,
       messages: [
         { role: "system", content: ANALYSIS_SYSTEM_PROMPT },
@@ -128,11 +102,16 @@ export async function analyzeWebsite(
       max_tokens: 4000,
       response_format: { type: "json_object" },
     });
+    responseText = completion.choices[0]?.message?.content ?? "";
   } catch (err: unknown) {
     logger.error({ err }, "RouterAI analysis error");
-    const status = axios.isAxiosError(err) ? err.response?.status : null;
-    if (status === 401) return { ok: false, error: "Неверный API ключ" };
-    if (status === 429) return { ok: false, error: "Превышен лимит запросов к AI" };
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes("401") || message.includes("Unauthorized")) {
+      return { ok: false, error: "Неверный API ключ" };
+    }
+    if (message.includes("429")) {
+      return { ok: false, error: "Превышен лимит запросов к AI" };
+    }
     return { ok: false, error: "Ошибка при обращении к AI" };
   }
 
@@ -167,8 +146,6 @@ export async function analyzeWebsite(
 // Chat
 // ──────────────────────────────────────────
 
-export type { ChatMessage };
-
 const CHAT_SYSTEM_PROMPT_TEMPLATE = (
   url: string,
   extractedText: string,
@@ -197,33 +174,41 @@ export async function sendChatMessage(
   newMessage: string,
   apiKey: string,
 ): Promise<{ ok: true; reply: string } | { ok: false; error: string }> {
+  const client = getClient(apiKey);
   const model = process.env.ROUTERAI_MODEL ?? DEFAULT_MODEL;
+
   const systemPrompt = CHAT_SYSTEM_PROMPT_TEMPLATE(
     sessionUrl,
     sessionExtractedText,
     sessionAnalysisJson,
   );
 
-  const messages: ChatMessage[] = [
+  const messages: OpenAI.ChatCompletionMessageParam[] = [
     { role: "system", content: systemPrompt },
-    ...history.slice(-20).map((m) => ({ role: m.role, content: m.content })),
+    ...history.slice(-20).map((m) => ({
+      role: m.role as "user" | "assistant",
+      content: m.content,
+    })),
     { role: "user", content: newMessage.slice(0, 2000) },
   ];
 
   try {
-    const reply = await chatCompletion(apiKey, {
+    const completion = await client.chat.completions.create({
       model,
       messages,
       temperature: 0.5,
       max_tokens: 2000,
     });
 
+    const reply = completion.choices[0]?.message?.content ?? "";
     if (!reply) return { ok: false, error: "AI вернул пустой ответ" };
     return { ok: true, reply };
   } catch (err: unknown) {
     logger.error({ err }, "RouterAI chat error");
-    const status = axios.isAxiosError(err) ? err.response?.status : null;
-    if (status === 401) return { ok: false, error: "Неверный API ключ" };
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes("401") || message.includes("Unauthorized")) {
+      return { ok: false, error: "Неверный API ключ" };
+    }
     return { ok: false, error: "Ошибка при обращении к AI" };
   }
 }
