@@ -9,11 +9,31 @@ import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
+const SESSION_KEY = 'ai_auditor_result';
+
+function loadSavedResult(): AnalysisResult | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as AnalysisResult) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveResult(result: AnalysisResult | null) {
+  try {
+    if (result) sessionStorage.setItem(SESSION_KEY, JSON.stringify(result));
+    else sessionStorage.removeItem(SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export default function Home() {
   const { toast } = useToast();
   const { data: config, isLoading: isConfigLoading, error: configError } = useGetConfig({ query: { queryKey: getGetConfigQueryKey() } });
   const [apiKey, setApiKey] = useState<string | null>(null);
-  const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(loadSavedResult);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const analyzeMutation = useAnalyzeWebsite();
@@ -29,12 +49,14 @@ export default function Home() {
   const handleAnalyze = (url: string) => {
     setErrorMsg(null);
     setAnalysisResult(null);
+    saveResult(null);
 
     analyzeMutation.mutate(
       { data: { url, apiKey } },
       {
         onSuccess: (data) => {
           setAnalysisResult(data);
+          saveResult(data);
           toast({
             title: 'Анализ завершен',
             description: 'Отчет успешно сформирован.',
