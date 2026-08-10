@@ -1,9 +1,26 @@
 import path from 'path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
+
+/**
+ * Keeps the Vite HMR WebSocket alive by sending a ping every 30 s.
+ * Prevents Replit's 2-minute proxy timeout from closing the socket and
+ * triggering an unwanted full-page reload.
+ */
+function wsPingPlugin(): Plugin {
+  return {
+    name: 'ws-ping',
+    configureServer(server) {
+      const interval = setInterval(() => {
+        server.ws.send({ type: 'custom', event: 'ws-ping' });
+      }, 30_000);
+      server.httpServer?.on('close', () => clearInterval(interval));
+    },
+  };
+}
 
 const rawPort = process.env.PORT;
 
@@ -33,6 +50,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
+    wsPingPlugin(),
     ...(process.env.NODE_ENV !== 'production' &&
     process.env.REPL_ID !== undefined
       ? [
